@@ -1,0 +1,33 @@
+name: s2n 6192 AWS-LC focused verification
+on:
+  push:
+    branches: ['tmp/ci-*']
+permissions:
+  contents: read
+jobs:
+  aws-lc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out s2n-tls fork head
+        uses: actions/checkout@v4
+      - name: Check out pinned AWS-LC
+        uses: actions/checkout@v4
+        with:
+          repository: aws/aws-lc
+          ref: aab3ef02096e74352532e22ed1664588d65aad90
+          path: aws-lc
+      - name: Build and install AWS-LC
+        run: |
+          cmake -S aws-lc -B aws-lc-build -DBUILD_SHARED_LIBS=OFF -DBUILD_LIBSSL=OFF -DCMAKE_INSTALL_PREFIX="$PWD/aws-lc-install"
+          cmake --build aws-lc-build --parallel 2
+          cmake --install aws-lc-build
+      - name: Configure and build focused test
+        run: |
+          cmake -S . -B build -DCMAKE_PREFIX_PATH="$PWD/aws-lc-install" -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF
+          cat build/CMakeFiles/s2n_aes_sha_composite_test.dir/flags.make
+          cmake --build build --target s2n_aes_sha_composite_test --parallel 2 --verbose
+          cat build/CMakeFiles/s2n_aes_sha_composite_test.dir/link.txt
+          grep -F "$PWD/aws-lc-install/lib/libcrypto.a" build/CMakeFiles/s2n_aes_sha_composite_test.dir/link.txt
+      - name: Run focused test
+        run: ctest --test-dir build --verbose -R '^s2n_aes_sha_composite_test$' --timeout 60
